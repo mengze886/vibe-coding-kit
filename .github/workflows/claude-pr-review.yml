@@ -1,0 +1,113 @@
+name: Claude PR Diff Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: claude-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Skip fork PRs so secrets are never exposed to untrusted branches.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check API key secret
+        id: check_key
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "ANTHROPIC_API_KEY is not configured; skipping automated review."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_key.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect PR diff (with size guard)
+        if: steps.check_key.outputs.enabled == 'true'
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --stat "${BASE_SHA}...${HEAD_SHA}" > /tmp/pr-stat.txt
+          git diff "${BASE_SHA}...${HEAD_SHA}" -- ':!*.lock' ':!package-lock.json' ':!pnpm-lock.yaml' ':!go.sum' > /tmp/pr-full.diff
+          # Cap diff sent to the model to avoid runaway token bills.
+          head -c 60000 /tmp/pr-full.diff > /tmp/pr-review.diff
+          BYTES=$(wc -c < /tmp/pr-full.diff)
+          echo "diff_bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          if [ "$BYTES" -eq 0 ]; then
+            echo "has_diff=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_diff=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.check_key.outputs.enabled == 'true' && steps.diff.outputs.has_diff == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Claude Code CLI
+        if: steps.check_key.outputs.enabled == 'true' && steps.diff.outputs.has_diff == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run headless review
+        if: steps.check_key.outputs.enabled == 'true' && steps.diff.outputs.has_diff == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DIFF_BYTES: ${{ steps.diff.outputs.diff_bytes }}
+        run: |
+          {
+            cat <<'PROMPT'
+          你是一名严谨的代码审查者。请只基于下面提供的 PR git diff 进行审查，不要执行写操作或猜测未出现的上下文。
+          重点检查：
+          1. 安全风险（明文密钥、越权、SQL/命令注入、XSS、SSRF、缺少限流/校验）
+          2. 逻辑 Bug、边界条件、并发/资源泄漏
+          3. 与 PR 目标无关的改动或缺失的关键测试
+
+          请用简洁中文输出（不超过 400 字）：
+          - 如果没有发现明显问题，直接回复「未发现阻断性问题」并附 1–2 条可选建议。
+          - 如果有问题，按「高 / 中 / 低」列出文件路径、问题点与最小修复建议。
+          PROMPT
+            if [ "$DIFF_BYTES" -gt 60000 ]; then
+              printf '\n（注意：完整 diff 为 %s 字节，已截取前 60000 字节）\n' "$DIFF_BYTES"
+            fi
+            printf '\n=== DIFF STAT ===\n'
+            cat /tmp/pr-stat.txt
+            printf '\n=== DIFF ===\n'
+            cat /tmp/pr-review.diff
+          } > /tmp/pr-prompt.txt
+
+          claude -p "$(cat /tmp/pr-prompt.txt)" \
+            --max-turns 1 \
+            --output-format text > /tmp/pr-review.md
+
+      - name: Post review comment
+        if: steps.check_key.outputs.enabled == 'true' && steps.diff.outputs.has_diff == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Claude Code 自动 PR 审查（基于 git diff）"
+            echo ""
+            cat /tmp/pr-review.md
+            echo ""
+            echo "_模板来源：[zaogesha/vibe-coding-kit](https://www.zaogesha.com/topics/1/)_"
+          } > /tmp/pr-comment.md
+          gh pr comment "$PR_NUMBER" --body-file /tmp/pr-comment.md
