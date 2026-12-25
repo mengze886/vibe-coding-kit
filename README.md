@@ -20,8 +20,8 @@
 | [`templates/nextjs.CLAUDE.md`](./templates/nextjs.CLAUDE.md) | Next.js / TypeScript 项目规范模板（Server/Client 隔离、RLS） | [Vibe Coding 与 AI 项目落地实战（合集）](https://www.zaogesha.com/topics/1/) |
 | [`templates/python.CLAUDE.md`](./templates/python.CLAUDE.md) | Python 项目规范模板（`uv`/`ruff`/`mypy`/`pytest`、防 SSRF） | [Vibe Coding 与 AI 项目落地实战（合集）](https://www.zaogesha.com/topics/1/) |
 | [`checklists/vibe-security.md`](./checklists/vibe-security.md) | 上线前 5 大类安全自检清单 + 一键复制 AI 审计 Prompt | [Vibe Coding 上线前最容易漏的 5 个安全坑：前端密钥、RLS 与幻觉依赖包](https://www.zaogesha.com/p/1000008/) |
-| [`mcp/guardrails.md`](./mcp/guardrails.md) & [`mcp/mcp.example.json`](./mcp/mcp.example.json) | MCP Server 最小权限、防刷接口限流与环境变量示例 | [AI 核验、安全边界与内容增长（合集）](https://www.zaogesha.com/topics/3/) |
-| [`.github/workflows/claude-pr-review.yml`](./.github/workflows/claude-pr-review.yml) | Headless 模式按 `git diff` 自动审 PR（含体积截断与 Fork 安全保护） | [Claude Code 跑长任务上下文超限或越改越乱怎么处理？](https://www.zaogesha.com/p/1000001/) |
+| [`mcp/guardrails.md`](./mcp/guardrails.md) & [`mcp/mcp.example.json`](./mcp/mcp.example.json) | MCP Server 最小权限、防刷接口限流与环境变量示例 | [接上 MCP Server 后账单暴涨？防「Agent 话痨刷接口」的限流与审批清单](https://www.zaogesha.com/p/1000009/) |
+| [`.github/workflows/claude-pr-review.yml`](./.github/workflows/claude-pr-review.yml) | Headless 模式按 `git diff` 自动审 PR（含体积截断与 Fork 安全保护） | [用 Claude Code Headless 模式接入 GitHub Actions：按 git diff 自动审 PR 与补单测](https://www.zaogesha.com/p/1000010/) |
 
 ## 贡献与更新
 
